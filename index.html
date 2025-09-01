@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calories Burned Estimator </title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f6f9fc;
+      color: #333;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+    .container {
+      width: 90%;
+      max-width: 850px;
+      background: #fff;
+      padding: 20px;
+      margin: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+      text-align: center;
+      color: #ff5733;
+    }
+    label {
+      font-weight: bold;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    button {
+      background: #ff5733;
+      color: white;
+      border: none;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    button:hover {
+      background: #e84e2c;
+    }
+    .result {
+      margin-top: 15px;
+      padding: 15px;
+      background: #fef4f2;
+      border-left: 5px solid #ff5733;
+      font-size: 1.2rem;
+      font-weight: bold;
+    }
+    table {
+      width: 100%;
+      margin-top: 15px;
+      border-collapse: collapse;
+    }
+    table, th, td {
+      border: 1px solid #ddd;
+      text-align: center;
+    }
+    th, td {
+      padding: 8px;
+    }
+    th {
+      background: #ff5733;
+      color: white;
+    }
+    canvas {
+      margin-top: 20px;
+    }
+    .progress-container {
+      margin-top: 15px;
+    }
+    .progress-bar {
+      width: 100%;
+      background: #eee;
+      border-radius: 20px;
+      overflow: hidden;
+      height: 25px;
+      margin-top: 8px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #ff5733, #ff9f68);
+      width: 0%;
+      text-align: center;
+      color: white;
+      font-weight: bold;
+      line-height: 25px;
+      transition: width 0.5s ease-in-out;
+    }
+    .goal-message {
+      margin-top: 8px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1> Calories Burned Estimator</h1>
+
+    <!-- Goal input -->
+    <label for="goal">Set Daily Calorie Goal (kcal):</label>
+    <input type="number" id="goal" placeholder="e.g., 500">
+    <button onclick="setGoal()">Save Goal</button>
+    <button onclick="resetToday()">Reset Today</button>
+
+
+    <!-- Inputs -->
+    <label for="weight">Weight (kg):</label>
+    <input type="number" id="weight" placeholder="Enter your weight">
+
+    <label for="duration">Duration (minutes):</label>
+    <input type="number" id="duration" placeholder="Enter duration">
+
+    <label for="activity">Activity:</label>
+    <select id="activity">
+      <option value="8">Running 🏃 (MET 8)</option>
+      <option value="3.5">Walking 🚶 (MET 3.5)</option>
+      <option value="6">Cycling 🚴 (MET 6)</option>
+      <option value="7">Swimming 🏊 (MET 7)</option>
+      <option value="3">Yoga 🧘 (MET 3)</option>
+    </select>
+
+    <button onclick="calculateCalories()">Calculate</button>
+
+    <!-- Result -->
+    <div id="result" class="result" style="display:none;"></div>
+
+    <!-- Progress towards goal -->
+    <div class="progress-container">
+      <h2>🎯 Daily Goal Progress</h2>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill">0%</div>
+      </div>
+      <p class="goal-message" id="goalMessage"></p>
+    </div>
+
+    <!-- Log -->
+    <h2>📖 Daily Log</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Activity</th>
+          <th>Duration (min)</th>
+          <th>Calories</th>
+        </tr>
+      </thead>
+      <tbody id="logTable"></tbody>
+    </table>
+
+    <!-- Chart -->
+    <h2>📊 Weekly Calories Burned</h2>
+    <canvas id="calorieChart" height="100"></canvas>
+  </div>
+
+  <script>
+    // Chart.js setup
+    let ctx = document.getElementById("calorieChart").getContext("2d");
+    let calorieChart = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: [],
+        datasets: [{
+          label: "Calories Burned",
+          data: [],
+          backgroundColor: "#ff5733"
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: { beginAtZero: true }
+        }
+      }
+    });
+
+    // Set daily goal
+    function setGoal() {
+      const goal = parseInt(document.getElementById("goal").value);
+      if (!goal || goal <= 0) {
+        alert("Please enter a valid goal!");
+        return;
+      }
+      localStorage.setItem("dailyGoal", goal);
+      updateProgress();
+    }
+
+    // Calculate calories
+    function calculateCalories() {
+      const weight = parseFloat(document.getElementById("weight").value);
+      const duration = parseFloat(document.getElementById("duration").value);
+      const met = parseFloat(document.getElementById("activity").value);
+      const activityName = document.getElementById("activity").options[document.getElementById("activity").selectedIndex].text;
+
+      if (!weight || !duration) {
+        alert("Please enter weight and duration!");
+        return;
+      }
+
+      const hours = duration / 60;
+      const calories = Math.round(met * weight * hours);
+
+      document.getElementById("result").style.display = "block";
+      document.getElementById("result").innerHTML = 
+        `You burned approximately <b>${calories} calories(kilo)</b> doing ${activityName}. 🔥`;
+
+      // Save to log
+      saveLog(activityName, duration, calories);
+
+      // Update UI
+      renderLog();
+      renderChart();
+      updateProgress();
+    }
+
+    // Save entry in localStorage
+    function saveLog(activity, duration, calories) {
+      const today = new Date().toLocaleDateString();
+      let logs = JSON.parse(localStorage.getItem("calorieLogs")) || [];
+      logs.push({ date: today, activity, duration, calories });
+      localStorage.setItem("calorieLogs", JSON.stringify(logs));
+    }
+
+    // Render log table
+    function renderLog() {
+      let logs = JSON.parse(localStorage.getItem("calorieLogs")) || [];
+      let logTable = document.getElementById("logTable");
+      logTable.innerHTML = "";
+      logs.slice().reverse().forEach(log => {
+        logTable.innerHTML += `
+          <tr>
+            <td>${log.date}</td>
+            <td>${log.activity}</td>
+            <td>${log.duration}</td>
+            <td>${log.calories}</td>
+          </tr>
+        `;
+      });
+    }
+
+    // Render weekly chart
+    function renderChart() {
+      let logs = JSON.parse(localStorage.getItem("calorieLogs")) || [];
+      let weeklyData = {};
+
+      logs.forEach(log => {
+        weeklyData[log.date] = (weeklyData[log.date] || 0) + log.calories;
+      });
+
+      const labels = Object.keys(weeklyData);
+      const data = Object.values(weeklyData);
+
+      calorieChart.data.labels = labels;
+      calorieChart.data.datasets[0].data = data;
+      calorieChart.update();
+    }
+
+    // Update goal progress bar
+    function updateProgress() {
+      let logs = JSON.parse(localStorage.getItem("calorieLogs")) || [];
+      const today = new Date().toLocaleDateString();
+      let todayCalories = logs.filter(log => log.date === today)
+                              .reduce((sum, log) => sum + log.calories, 0);
+
+      const goal = parseInt(localStorage.getItem("dailyGoal")) || 0;
+      const progressFill = document.getElementById("progressFill");
+      const goalMessage = document.getElementById("goalMessage");
+
+      if (!goal) {
+        progressFill.style.width = "0%";
+        progressFill.innerText = "0%";
+        goalMessage.innerText = "Set your daily goal to start tracking!";
+        return;
+      }
+
+      let percent = Math.min((todayCalories / goal) * 100, 100);
+      progressFill.style.width = percent + "%";
+      progressFill.innerText = Math.round(percent) + "%";
+
+      if (todayCalories >= goal) {
+        goalMessage.innerText = `🎉 Congrats! You achieved your daily goal of ${goal} kcal.`;
+      } else {
+        goalMessage.innerText = `🔥 ${todayCalories} / ${goal} kcal burned. Keep going!`;
+      }
+    }
+
+    // Initial load
+    document.getElementById("goal").value = localStorage.getItem("dailyGoal") || "";
+    renderLog();
+    renderChart();
+    updateProgress();
+
+
+// Reset only today's logs
+function resetToday() {
+  const today = new Date().toLocaleDateString();
+  let logs = JSON.parse(localStorage.getItem("calorieLogs")) || [];
+  logs = logs.filter(log => log.date !== today); // keep only non-today logs
+  localStorage.setItem("calorieLogs", JSON.stringify(logs));
+
+  renderLog();
+  renderChart();
+  updateProgress();
+}
+
+
+
+
+  </script>
+</body>
+</html>
